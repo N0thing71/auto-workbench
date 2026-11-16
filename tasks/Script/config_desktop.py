@@ -13,6 +13,12 @@ class Desktop(BaseModel):
 
     # 启用后 device 组的模拟器参数退场，handle 改作客户端窗口标题（留空自动识别）
     enable: bool = Field(default=False, description='desktop_enable_help')
+    # 指定已运行的桌面端进程 PID（留空则按状态文件或窗口标题自动识别；填后优先按 PID 认领，不看标题）
+    pid: str = Field(
+        default='',
+        title='客户端 PID',
+        description='指定当前正在运行的桌面客户端进程 PID（任务管理器-详细信息里的 PID）。填后优先按 PID 绑定，不依赖窗口标题；留空则按原方式识别。',
+    )
     # 游戏安装目录（含 bin\onmyoji.exe 或 Launch.exe 的根目录），留空自动查找
     game_path: str = Field(default='', description='game_path_help')
     # 多开账号隔离：实例档案目录，每个配置一个

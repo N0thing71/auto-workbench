@@ -32,16 +32,16 @@ class ScriptProcess(ScriptWSManager):
         self.state: ScriptState = ScriptState.INACTIVE
         self._process = None
 
-    async def start(self):
+    async def start(self, single_task: str | None = None):
         self.state = ScriptState.RUNNING
-        await self.broadcast_state({"state": self.state})
+        await self.broadcast_state({"state": self.state, "mode": "single" if single_task else "scheduler", "single_task": single_task or ""})
         if self._process:
             logger.warning(f'Script {self.config_name} is initialized')
         if self._process and self._process.is_alive():
             logger.warning(f'Script {self.config_name} is already running and first stop it')
-            self.stop()
+            await self.stop()
         self._process = multiprocessing.Process(target=func,
-                                                args=(self.config_name, self.state_queue, self.log_pipe_in,),
+                                                args=(self.config_name, self.state_queue, self.log_pipe_in, single_task),
                                                 name=self.config_name,
                                                 daemon=True
                                                 )
@@ -71,15 +71,28 @@ class ScriptProcess(ScriptWSManager):
                     continue
                 await sleep(0.1)
                 try:
+                    if self.state == ScriptState.RUNNING and self._process is not None and not self._process.is_alive():
+                        # 进程已结束但队列尚有余留状态时，先优先清空队列再落回最终状态
+                        if self.state_queue.empty():
+                            exitcode = self._process.exitcode
+                            final_state = ScriptState.INACTIVE if exitcode == 0 else ScriptState.WARNING
+                            self._process = None
+                            self.state = final_state
+                            await self.broadcast_state({"state": final_state, "mode": "", "single_task": ""})
+                            continue
                     if self.state_queue.empty():
-                        await sleep(1)
+                        await sleep(0.5)
                         continue
                     data = self.state_queue.get_nowait()
                     if not data:
                         await sleep(0.5)
                         continue
-                    if 'state' in data and data['state'] == ScriptState.WARNING:
-                        self.state = ScriptState.WARNING
+                    if 'state' in data:
+                        if data['state'] == ScriptState.WARNING:
+                            self.state = ScriptState.WARNING
+                        elif data['state'] == ScriptState.INACTIVE:
+                            self.state = ScriptState.INACTIVE
+                            self._process = None
                     await self.broadcast_state(data)
                 except QueueEmpty as e:
                     logger.warning(f'QueueEmpty: {e}')
@@ -120,7 +133,7 @@ class ScriptProcess(ScriptWSManager):
             return
 
 
-def func(config: str, state_queue: multiprocessing.Queue, log_pipe_in) -> None:
+def func(config: str, state_queue: multiprocessing.Queue, log_pipe_in, single_task: str | None = None) -> None:
     def signal_handler(signum, frame):
         logger.info(f'Script {config} received signal {signum}, exiting gracefully')
         log_pipe_in.close()
@@ -142,13 +155,18 @@ def func(config: str, state_queue: multiprocessing.Queue, log_pipe_in) -> None:
     start_log()
     import time
     try:
-        # while 1:
-        #     time.sleep(1)
-        #     logger.info(f'Script {config} is running')
-        #     state_queue.put({"state": ScriptState.RUNNING})
         from script import Script
         script = Script(config_name=config)
         script.state_queue = state_queue
+        if single_task:
+            ok = script.run_single(single_task)
+            state_queue.put({
+                "state": ScriptState.INACTIVE if ok else ScriptState.WARNING,
+                "mode": "",
+                "single_task": "",
+            })
+            time.sleep(0.25)
+            return
         script.loop()
     except SystemExit as e:
         logger.info(f'Script {config} process exit')

@@ -746,6 +746,46 @@ class Script:
             else:
                 break
 
+    def run_single(self, task_name: str) -> bool:
+        """仅立即运行指定的单个任务，不触发同配置下的其他调度任务，执行结束后自动退出。"""
+        with _log_switch_lock:
+            logger.set_file_logger(self.config_name, do_cleanup=True)
+        command = inflection.camelize(task_name)
+        logger.info(f'Start single task: {self.config_name} -> {command}')
+        self.config.model.running_task = ''
+        self.anti_ban_guard.reset()
+
+        if not self.config.script.device.run_background_only and IS_WINDOWS:
+            from module.device.platform2.platform_windows import minimize_by_name, show_window_by_name
+            target_window_name = self.config.script.device.handle
+            if target_window_name:
+                if self.config.script.device.emulator_window_minimize:
+                    minimize_by_name(target_window_name)
+                else:
+                    show_window_by_name(target_window_name)
+
+        from module.config.config import Function
+        task_key = convert_to_underscore(command)
+        task_obj = getattr(self.config.model, task_key, None)
+        task_dict = task_obj.model_dump() if task_obj is not None else {'scheduler': {'enable': True, 'next_run': datetime.now(), 'priority': 5}}
+        self.config.task = Function(task_key, task_dict)
+
+        _ = self.device
+        if command != 'Restart' and getattr(self.device, 'is_desktop', False) and not self.device.app_is_running():
+            logger.info('Desktop client not logged in, run `Restart` to login first')
+            self.config.model.running_task = 'Restart'
+            self.run('Restart')
+
+        logger.info(f'Single task: Start `{command}`')
+        self.device.stuck_record_clear()
+        self.device.click_record_clear()
+        logger.hr(command, level=0)
+        self.config.model.running_task = command
+        success = self.run(command)
+        self.config.model.running_task = ''
+        logger.info(f'Single task: End `{command}` (success={success})')
+        return bool(success)
+
     def start_loop(self) -> None:
         """
         创建一个线程，运行loop

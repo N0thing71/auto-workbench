@@ -34,7 +34,7 @@ from pathlib import Path
 from win32api import SendMessage
 from win32process import GetWindowThreadProcessId
 from win32gui import (GetWindowText, EnumWindows, GetWindowRect, IsWindow,
-                      GetClientRect, ClientToScreen, GetWindowLong,
+                      IsWindowVisible, GetClientRect, ClientToScreen, GetWindowLong,
                       SetWindowPos, GetClassName, IsIconic, ShowWindow,
                       SetWindowText)
 from win32con import (WM_KEYDOWN, WM_KEYUP, VK_RETURN, GWL_STYLE, GWL_EXSTYLE,
@@ -794,11 +794,24 @@ def find_desktop_window_by_pid(pid, titles=None) -> int:
     windows = []
     EnumWindows(enum_cb, windows)
     matches = []
+    fallback_matches = []
     for hwnd in windows:
+        _, win_pid = GetWindowThreadProcessId(hwnd)
+        if win_pid != pid_int:
+            continue
         if GetWindowText(hwnd) in wanted:
-            _, win_pid = GetWindowThreadProcessId(hwnd)
-            if win_pid == pid_int:
-                matches.append(hwnd)
+            matches.append(hwnd)
+            continue
+        try:
+            cls = GetClassName(hwnd)
+        except Exception:
+            cls = ''
+        if cls in (DESKTOP_LOGIN_POPUP_CLASS, 'IME', 'MSCTFIME UI'):
+            continue
+        if IsWindowVisible(hwnd):
+            fallback_matches.append(hwnd)
+    if not matches and fallback_matches:
+        matches = fallback_matches
     # 同 PID 的多个候选里取客户区最大者：正常渲染窗口面积最大，启动器残留/
     # 最小化窗口（客户区 0x0）会排在后面。读不到客户区的（枚举与取值之间被销毁）
     # 直接跳过，全部读不到才算未找到
@@ -815,6 +828,51 @@ def find_desktop_window_by_pid(pid, titles=None) -> int:
         return best
     logger.warning(f'Desktop client window not found, PID={pid}')
     raise EmulatorNotRunningError(f'Desktop client window not found, PID={pid}')
+
+
+def _desktop_child_pids(root_pid: int) -> list[int]:
+    """枚举 root_pid 的所有存活子孙进程 PID（用于兼容输入了启动器父进程 PID 的场景）。"""
+    class PROCESSENTRY32W(Structure):
+        _fields_ = [
+            ('dwSize', wintypes.DWORD),
+            ('cntUsage', wintypes.DWORD),
+            ('th32ProcessID', wintypes.DWORD),
+            ('th32DefaultHeapID', ctypes.c_size_t),
+            ('th32ModuleID', wintypes.DWORD),
+            ('cntThreads', wintypes.DWORD),
+            ('th32ParentProcessID', wintypes.DWORD),
+            ('pcPriClassBase', c_long),
+            ('dwFlags', wintypes.DWORD),
+            ('szExeFile', wintypes.WCHAR * 260),
+        ]
+
+    kernel32 = ctypes.windll.kernel32
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+    if snapshot in (0, -1, wintypes.HANDLE(-1).value):
+        return []
+    parent_map: dict[int, list[int]] = {}
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        if kernel32.Process32FirstW(snapshot, byref(entry)):
+            while True:
+                parent_map.setdefault(int(entry.th32ParentProcessID), []).append(int(entry.th32ProcessID))
+                if not kernel32.Process32NextW(snapshot, byref(entry)):
+                    break
+    finally:
+        kernel32.CloseHandle(snapshot)
+
+    descendants = []
+    queue = list(parent_map.get(int(root_pid), ()))
+    seen = {int(root_pid)}
+    while queue:
+        cur = queue.pop(0)
+        if cur in seen:
+            continue
+        seen.add(cur)
+        descendants.append(cur)
+        queue.extend(parent_map.get(cur, ()))
+    return descendants
 
 
 def _desktop_best_window(pid, fallback: int = 0, titles=None) -> int:
@@ -1240,6 +1298,26 @@ class DesktopWindow:
         """本配置认可的窗口标题白名单（内置官方标题 + 自定义窗口标题）。"""
         return desktop_window_titles(getattr(self, 'config', None))
 
+    def _desktop_locate_by_pid(self, pid_int: int):
+        """按显式指定的 PID 认领客户端窗口（兼容直接传游戏 PID 或启动器父进程 PID）。"""
+        if not desktop_pid_alive(pid_int):
+            return None, 0
+        titles = self._desktop_titles()
+        try:
+            return pid_int, find_desktop_window_by_pid(pid_int, titles)
+        except EmulatorNotRunningError:
+            pass
+        for child_pid in _desktop_child_pids(pid_int):
+            if not desktop_pid_alive(child_pid):
+                continue
+            try:
+                hwnd = find_desktop_window_by_pid(child_pid, titles)
+                logger.info(f'通过启动器 PID={pid_int} 定位到子游戏进程 PID={child_pid}, hwnd={hwnd}')
+                return child_pid, hwnd
+            except EmulatorNotRunningError:
+                continue
+        return pid_int, 0
+
     def _desktop_locate_window(self):
         """定位本配置对应的已在运行的客户端窗口，返回 (pid, hwnd)。
 
@@ -1247,12 +1325,36 @@ class DesktopWindow:
         由调用方等待；两者都空表示没有可归属的实例，应走启动流程。
 
         归属优先级：
+        0. 显式配置的 PID（script.desktop.pid，或 script.device.handle 中的纯数字 PID/HWND）
+           —— 直接按 PID 定位，不依赖窗口标题；
         1. 档案内的运行时状态文件（oas_instance.json）——OAS 自己拉起的实例都记了
            PID，多开重开后凭它精确认领，绝不会绑到别的账号实例上；
         2. 窗口枚举——仅未配档案的单实例场景用：按 device.handle（窗口标题）过滤，
            只剩一个候选时才认领。多开时各实例标题相同，枚举无法区分归属，
            宁可重拉一个自己的，也不能控制别人的客户端。
         """
+        explicit_pid_raw = str(getattr(self.config.script.desktop, 'pid', '') or '').strip()
+        if explicit_pid_raw:
+            if explicit_pid_raw.isdigit():
+                pid_val = int(explicit_pid_raw)
+                located_pid, hwnd = self._desktop_locate_by_pid(pid_val)
+                if located_pid:
+                    return located_pid, hwnd
+                logger.warning(f'指定的桌面客户端 PID={pid_val} 未运行或已退出，将回退到默认定位逻辑')
+            else:
+                logger.warning(f'desktop.pid 格式无效（应为纯数字 PID）: {explicit_pid_raw!r}')
+
+        handle_raw = str(getattr(self.config.script.device, 'handle', '') or '').strip()
+        if handle_raw.isdigit():
+            num_val = int(handle_raw)
+            located_pid, hwnd = self._desktop_locate_by_pid(num_val)
+            if located_pid and hwnd:
+                return located_pid, hwnd
+            if IsWindow(num_val):
+                _, win_pid = GetWindowThreadProcessId(num_val)
+                if win_pid:
+                    return int(win_pid), num_val
+
         profile = self.desktop_profile_dir()
         state = desktop_read_instance_state(profile)
         state_pid = state.get('pid')

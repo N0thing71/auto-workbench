@@ -12,8 +12,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from module.logger import logger
+from module.server.api_logger import ensure_api_logger
+from module.server.compat_config_router import compat_config_app
 from module.server.home_router import home_app
+from module.server.lite_router import lite_app
+from module.server.log_router import log_app
 from module.server.script_router import script_app
+from module.server.stats_router import stats_app
 from module.server.tool_router import tool_app
 from module.server.setting import State
 from module.server.main_manager import mm
@@ -42,10 +47,15 @@ app.add_middleware(
 )
 
 app.include_router(home_app)
+app.include_router(lite_app)
+app.include_router(compat_config_app)
 app.include_router(script_app)
+app.include_router(stats_app)
+app.include_router(log_app)
 app.include_router(tool_app)
 
 annotator_static_dir = Path(__file__).resolve().parent / "web" / "annotator" / "static"
+lite_static_dir = Path(__file__).resolve().parent / "web" / "lite"
 
 
 class NoCacheStaticFiles(StaticFiles):
@@ -64,6 +74,8 @@ class NoCacheStaticFiles(StaticFiles):
 
 if annotator_static_dir.exists():
     app.mount("/tool/annotator/static", NoCacheStaticFiles(directory=str(annotator_static_dir)), name="annotator_static")
+if lite_static_dir.exists():
+    app.mount("/lite/static", NoCacheStaticFiles(directory=str(lite_static_dir)), name="lite_static")
 
 
 async def on_startup():
@@ -71,6 +83,7 @@ async def on_startup():
     app.state 的生命周期在定义app的时候就有了
     :return:
     """
+    ensure_api_logger()
     logger.info('OAS web service startup done')
     if app.state.script_instances:
         await mm.restart_processes(app.state.script_instances)

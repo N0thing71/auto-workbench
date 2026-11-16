@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OAS 极简控制台</title>
+  <link rel="stylesheet" href="/lite/static/styles.css" />
+</head>
+<body>
+  <div class="oas-app">
+    <header class="app-header" id="appHeader"></header>
+
+    <div class="main-body">
+      <aside class="sidebar" id="sidebar"></aside>
+
+      <main class="center-pane" id="centerPane">
+        <div class="center-scroll">
+          <section class="view-section" id="view-home"></section>
+          <section class="view-section active" id="view-tasks"></section>
+          <section class="view-section" id="view-desktop"></section>
+          <section class="view-section" id="view-global"></section>
+        </div>
+      </main>
+
+      <div class="resizer" id="resizer" title="左右拖拽调整日志面板宽度"></div>
+      <aside class="log-pane" id="logPane"></aside>
+    </div>
+
+    <footer class="bottom-bar" id="bottomBar"></footer>
+  </div>
+
+  <!-- 桌面端游戏窗口 PID 扫描弹窗 -->
+  <div class="modal-backdrop" id="winModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span>选择要绑定的游戏窗口 / 进程 PID</span>
+        <button type="button" class="btn btn-sm" id="winCloseBtn">关闭</button>
+      </div>
+      <div class="modal-body" id="winList"></div>
+    </div>
+  </div>
+
+  <!-- 恢复默认二次确认弹窗 -->
+  <div class="modal-backdrop" id="confirmModal">
+    <div class="modal-box" style="width:min(460px, 90vw);">
+      <div class="modal-head">
+        <span>确认恢复默认配置</span>
+      </div>
+      <div class="modal-body" id="confirmMsg" style="color:var(--text-sec); line-height:1.6;"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="confirmCancelBtn">取消</button>
+        <button type="button" class="btn btn-danger" id="confirmOkBtn">确认恢复默认</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="/lite/static/app.js"></script>
+</body>
+</html>
