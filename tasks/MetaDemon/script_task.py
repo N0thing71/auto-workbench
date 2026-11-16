@@ -76,6 +76,13 @@ class Star56(GameUi, MetaDemonAssets):
 
 class ScriptTask(RightActivity, Battle, GeneralBattle, SwitchSoul, Star56):
 
+    # 本场战斗是否已出现过准备界面(闩锁):
+    # is_in_real_battle 用"准备界面元素全部消失"反推已在战斗中,
+    # 但入场点击"挑战"后的转场/加载帧同样什么都没有,会被误判成战斗中,
+    # 导致 prepare 钩子被提前关闭、永远不点"准备"。
+    # 因此必须先在本场看到过准备界面,才允许使用该反向判定。
+    _md_prepare_seen: bool = False
+
     def run(self):
         if self.config.meta_demon.switch_soul.enable:
             self.goto_page(page_shikigami_records)
@@ -298,6 +305,8 @@ class ScriptTask(RightActivity, Battle, GeneralBattle, SwitchSoul, Star56):
 
         self.loadout_show((strategies, options))
         self.boss_mark_reset()
+        # 每场战斗重置准备界面闩锁,配合 is_in_real_battle 防止入场转场帧误判
+        self._md_prepare_seen = False
         with battle_wait_strategy(**strategies), battle_wait_options(**options):
             win = self.battle_wait()
         logger.info(f'Battle boss win: {win}, current count: {runtime.pub_ctx.per_task.count}')
@@ -336,10 +345,16 @@ class ScriptTask(RightActivity, Battle, GeneralBattle, SwitchSoul, Star56):
     def is_in_real_battle(self, is_screenshot: bool = True):
         if is_screenshot:
             self.screenshot()
+        if self.is_in_prepare(False):
+            # 本场已进入过准备界面,记录闩锁;准备阶段不算正式战斗
+            self._md_prepare_seen = True
+            return False
         if super().is_in_real_battle(False):
             return True
-        # 超鬼王战斗中：无通用副本 I_BATTLE_INFO 图标，准备阶段结束且未进入结算即为真实战斗
-        if not self.is_in_prepare(False) and not self.appear(self.I_MD_WIN) and not self.appear(self.I_MD_BATTLE_FAILURE):
+        # 超鬼王战斗中：无通用副本 I_BATTLE_INFO 图标，
+        # 已见过准备界面(闩锁)且准备元素全部消失、也未进入结算,即视为正式战斗;
+        # 未见过准备界面时(入场转场/加载帧)一律不算,交给 prepare 钩子继续点"准备"
+        if self._md_prepare_seen and not self.appear(self.I_MD_WIN) and not self.appear(self.I_MD_BATTLE_FAILURE):
             return True
         return False
 
