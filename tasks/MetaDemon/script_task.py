@@ -333,7 +333,19 @@ class ScriptTask(RightActivity, Battle, GeneralBattle, SwitchSoul, Star56):
             disable=('success', 'failure'),
         )
 
+    def is_in_real_battle(self, is_screenshot: bool = True):
+        if is_screenshot:
+            self.screenshot()
+        if super().is_in_real_battle(False):
+            return True
+        # 超鬼王战斗中：无通用副本 I_BATTLE_INFO 图标，准备阶段结束且未进入结算即为真实战斗
+        if not self.is_in_prepare(False) and not self.appear(self.I_MD_WIN) and not self.appear(self.I_MD_BATTLE_FAILURE):
+            return True
+        return False
+
     def _bw_idle_metademon(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:
+        if 'BATTLE_STATUS_S' not in self.device.detect_record:
+            self.refresh_long_time()
         if self.is_in_real_battle(False):
             self.boss_mark()
         return HookSignal.CONTINUE

@@ -425,6 +425,7 @@ class PerBattleIdle:
 class PerBattlePrepare:
     done: bool = False
     timer: Timer = None
+    clicked: bool = False
 
 
 @dataclass
@@ -1242,6 +1243,8 @@ class BattleWait(BaseTask, GeneralBattleAssets):
         return HookSignal.CONTINUE
 
     def _bw_idle_default(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:
+        if 'BATTLE_STATUS_S' not in self.device.detect_record:
+            self.refresh_long_time()
         return HookSignal.CONTINUE
 
     def _bw_prepare_default(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:
@@ -1261,6 +1264,17 @@ class BattleWait(BaseTask, GeneralBattleAssets):
                 enable=('green', 'red', 'echo'),
                 disable=('prepare', 'preset'),
             )
+
+        # 如果之前点击过准备，现在准备按钮消失且不再处于准备状态，说明已进入战斗
+        if state.clicked and not self.appear(self.I_PREPARE_HIGHLIGHT) and not self.appear(self.I_PREPARE_DARK):
+            logger.info('Prepare stage finish (prepare button disappeared)')
+            state.done = True
+            self.refresh_long_time()
+            return runtime.hook_enabled_update(
+                enable=('green', 'red', 'echo'),
+                disable=('prepare', 'preset'),
+            )
+
         # 如果开启了切阵容，就等执行切阵容完成(切阵容操作会自动把准备按钮给按消失), 这里会等8秒钟，时间一到自动关闭准备阶段
         # 切阵容按 per_task 是一次性的：本任务已切过（done）就不再开定时器等，直接按准备开打
         preset_done = next((
@@ -1281,12 +1295,13 @@ class BattleWait(BaseTask, GeneralBattleAssets):
                 return HookSignal.CONTINUE
             # 计时8秒时间到了， 那就一直按 准备按钮 直到消失去
             # 不要把这行代码合并到下面去
-            self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=0.8)
+            if self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=0.8):
+                state.clicked = True
             return HookSignal.CONTINUE
 
-        # 没有切阵容那就一直按 准备按钮 直到消失去]
-
-        self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=1)
+        # 没有切阵容那就一直按 准备按钮 直到消失去
+        if self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=1):
+            state.clicked = True
         return HookSignal.CONTINUE
 
     def _bw_preset_default(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:
