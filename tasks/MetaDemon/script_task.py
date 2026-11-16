@@ -142,15 +142,21 @@ class ScriptTask(RightActivity, Battle, GeneralBattle, SwitchSoul, Star56):
                 if not self.appear(self.I_BOSS_EMPTY_1) and self.ocr_appear(self.O_BOSS_EMPTY_1):
                     logger.info('Try to battle boss 1 from others')
                     self.click(self.I_BOSS_EMPTY_1, interval=1.5)
-                    self.ui_click(self.I_BOSS_EMPTY_1, stop=self.I_BATTLE_DEMON, interval=1.5)
-                    battle_processing = True
-                    is_hard_boss = True
+                    # 共享位可能已被打满/过期,挑战按钮可能永远不出现;
+                    # 必须限时,否则 ui_click 只截图不点击,60s 后触发 GameStuckError
+                    if self.ui_click(self.I_BOSS_EMPTY_1, stop=self.I_BATTLE_DEMON, interval=1.5, timeout=10):
+                        battle_processing = True
+                        is_hard_boss = True
+                    else:
+                        logger.warning('Shared boss 1 not available, skip')
                 elif not self.appear(self.I_BOSS_EMPTY_2):
                     logger.info('Try to battle boss 2 from others')
                     self.click(self.I_BOSS_EMPTY_2, interval=1.5)
-                    self.ui_click(self.I_BOSS_EMPTY_1, stop=self.I_BATTLE_DEMON, interval=1.5)
-                    battle_processing = True
-                    is_hard_boss = True
+                    if self.ui_click(self.I_BOSS_EMPTY_1, stop=self.I_BATTLE_DEMON, interval=1.5, timeout=10):
+                        battle_processing = True
+                        is_hard_boss = True
+                    else:
+                        logger.warning('Shared boss 2 not available, skip')
             # 是否喝茶 疲劳满了就不打了
             current_exhaustion = self.current_exhaustion()
             if current_exhaustion > 100:
@@ -201,7 +207,7 @@ class ScriptTask(RightActivity, Battle, GeneralBattle, SwitchSoul, Star56):
                 continue
 
         # 退出
-        self.ui_click(self.I_UI_BACK_YELLOW, self.I_CHECK_MAIN, interval=1.4)
+        self.ui_click(self.I_UI_BACK_YELLOW, self.I_CHECK_MAIN, interval=1.4, timeout=15)
         logger.info('Exit MetaDemon')
         self.set_next_run(task="MetaDemon", success=True)
         raise TaskEnd
