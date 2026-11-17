@@ -32,6 +32,49 @@ class ScriptProcess(ScriptWSManager):
         self.state: ScriptState = ScriptState.INACTIVE
         self._process = None
 
+    def _terminate_child(self, process) -> None:
+        """
+        强制终止一个子进程:terminate -> kill -> 确认,全程打印 pid 便于排查
+        """
+        if process is None:
+            return
+        try:
+            if not process.is_alive():
+                return
+            logger.warning(f'Script {self.config_name} terminating child process pid={process.pid}')
+            process.terminate()
+            process.join(timeout=1.0)
+            if process.is_alive():
+                logger.error(f'Script {self.config_name} subprocess terminate failed pid={process.pid}, kill it')
+                process.kill()
+                process.join(timeout=2.0)
+            if process.is_alive():
+                logger.error(f'Script {self.config_name} subprocess still alive after kill, pid={process.pid}')
+            else:
+                logger.info(f'Script {self.config_name} child process pid={process.pid} stopped')
+        except Exception as e:
+            logger.error(f'Script {self.config_name} stop child process error: {e}')
+
+    def _cleanup_stale_children(self) -> None:
+        """
+        清理同配置名的残留孤儿子进程。
+
+        背景:stop() 时若引用丢失(_process 为 None)或终止失败,子进程会成为孤儿
+        继续运行,与新启动的脚本进程抢占同一个游戏窗口,表现为互相干扰、
+        莫名其妙的 GameStuckError 等。multiprocessing 在 Windows 上为 spawn 模式,
+        子进程是本服务端的直接子进程,可通过 active_children() 按进程名(=config_name)
+        枚举并清理。
+        """
+        try:
+            children = multiprocessing.active_children()
+        except Exception as e:
+            logger.error(f'Script {self.config_name} enumerate children error: {e}')
+            return
+        for child in children:
+            if child.name == self.config_name and child is not self._process:
+                logger.warning(f'Script {self.config_name} found stale child process pid={child.pid}, cleaning it')
+                self._terminate_child(child)
+
     async def start(self, single_task: str | None = None):
         self.state = ScriptState.RUNNING
         await self.broadcast_state({"state": self.state, "mode": "single" if single_task else "scheduler", "single_task": single_task or ""})
@@ -40,6 +83,8 @@ class ScriptProcess(ScriptWSManager):
         if self._process and self._process.is_alive():
             logger.warning(f'Script {self.config_name} is already running and first stop it')
             await self.stop()
+        # 引用丢失但仍存活的同名孤儿进程,一并清掉,防止两个脚本抢同一个游戏窗口
+        self._cleanup_stale_children()
         self._process = multiprocessing.Process(target=func,
                                                 args=(self.config_name, self.state_queue, self.log_pipe_in, single_task),
                                                 name=self.config_name,
@@ -50,18 +95,14 @@ class ScriptProcess(ScriptWSManager):
     async def stop(self):
         self.state = ScriptState.INACTIVE
         await self.broadcast_state({"state": self.state})
-        if self._process is None:
+        process, self._process = self._process, None
+        if process is None:
             logger.warning(f'Script {self.config_name} process is removed')
-            return
-        if not self._process.is_alive():
-            logger.warning(f'Script {self.config_name} is not running')
-            return
-        self._process.terminate()
-        self._process.join(timeout=0.7)
-        if self._process.is_alive():
-            logger.error(f'Script {self.config_name} subprocess terminate failed')
-            self._process.kill()
-        self._process = None
+        else:
+            self._terminate_child(process)
+        # 即使引用已丢失(_process 为 None),同名孤儿进程也要清掉,
+        # 否则"取消"会变成空操作,留下僵尸进程继续跑
+        self._cleanup_stale_children()
 
     async def coroutine_broadcast_state(self):
         try:
@@ -71,7 +112,8 @@ class ScriptProcess(ScriptWSManager):
                     continue
                 await sleep(0.1)
                 try:
-                    if self.state == ScriptState.RUNNING and self._process is not None and not self._process.is_alive():
+                    if self.state in (ScriptState.RUNNING, ScriptState.WARNING) \
+                            and self._process is not None and not self._process.is_alive():
                         # 进程已结束但队列尚有余留状态时，先优先清空队列再落回最终状态
                         if self.state_queue.empty():
                             exitcode = self._process.exitcode
@@ -92,7 +134,11 @@ class ScriptProcess(ScriptWSManager):
                             self.state = ScriptState.WARNING
                         elif data['state'] == ScriptState.INACTIVE:
                             self.state = ScriptState.INACTIVE
-                            self._process = None
+                            # 子进程还活着时保留引用,等它真正退出后由上面的分支统一清理。
+                            # 否则引用提前丢失后,stop() 会变成空操作,留下孤儿进程
+                            # 继续抢占游戏窗口(实际发生过:取消御魂任务后进程仍在跑)
+                            if self._process is None or not self._process.is_alive():
+                                self._process = None
                     await self.broadcast_state(data)
                 except QueueEmpty as e:
                     logger.warning(f'QueueEmpty: {e}')
