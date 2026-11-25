@@ -1,139 +1,117 @@
-<div align="center">
+# Auto Workbench
 
-# OnmyojiAutoScript
+个人使用的桌面自动化工作台,基于开源项目 [OnmyojiAutoScript](https://github.com/runhey/OnmyojiAutoScript)(GPL-3.0)二次开发,在其基础上重构了控制台界面并修复了活动适配与战斗状态机的若干问题。
 
-<br>
+---
 
-<div>
-    <img alt="python" src="https://img.shields.io/badge/python-3.10-%233776AB?logo=python">
-</div>
-<div>
-    <img alt="platform" src="https://img.shields.io/badge/platform-Windows-blueviolet">
-</div>
-<div>
-    <img alt="license" src="https://img.shields.io/github/license/runhey/OnmyojiAutoScript">
-    <img alt="GitHub repo size" src="https://img.shields.io/github/repo-size/runhey/OnmyojiAutoScript">
-    <img alt="GitHub all releases" src="https://img.shields.io/github/downloads/runhey/OnmyojiAutoScript/total">
-    <img alt="stars" src="https://img.shields.io/github/stars/runhey/OnmyojiAutoScript?style=social">
-</div>
-<br>
+## 声明
 
-阴阳师自动化脚本 
+- 本仓库遵循 **GPL-3.0** 许可证(见 [LICENSE](LICENSE)),基于上游 OnmyojiAutoScript 修改,修改内容同样以 GPL-3.0 开源。
+- 本项目**仅供学习交流与技术研究**,请勿用于任何商业用途。
+- 仓库内涉及的游戏界面截图素材,版权归原游戏开发商所有;如涉及侵权请联系删除。
+- 使用本项目产生的任何账号风险由使用者自行承担。
+- 上游项目地址:`https://github.com/runhey/OnmyojiAutoScript`
 
-一键托管
+## 主要改动(相对上游)
 
+| 模块 | 说明 |
+| :--- | :--- |
+| 极简 Web 工作台 | 全新三栏式布局(`/lite` 路由),详见下文 |
+| 更新防护 | 关闭启动时自动 `git pull`,`AutoUpdate: false`,全部改动由本地 Git 管理 |
+| 活动入口识别 | 活动入口倒计时遮挡导致模板匹配失败,改为带掩膜的模板匹配(Masked Template Matching),匹配度稳定在 0.99+ |
+| 战斗状态机 | 修复战斗 60 秒误报卡死(`GameStuckError: Wait too long`),增加长战斗保护与战中守护 |
+| 进程管理 | 修复控制台取消任务后子进程残留为僵尸、与新任务抢占同一游戏窗口的问题 |
 
-### [文档](https://www.onmyojiautoscript.cn/)
+---
 
-#### 主仓库: [https://github.com/runhey/OnmyojiAutoScript](https://github.com/runhey/OnmyojiAutoScript)
+## 部署
 
-</div>
+### 环境要求
 
-阴阳师，作为一个手游，已经进入了生命周期的晚期。从现在到关服的这段时间里，请减少花费在阴阳师上的时间，把一切都交给 OAS。
+- Windows 桌面端
+- Python 3.11(独立环境,或使用仓库自带 `toolkit/`)
+- 游戏客户端分辨率 **1280×720**
 
+### 启动
 
-## 临时仓库
+```bash
+# 1. 克隆本仓库(建议路径不含中文或特殊字符)
+git clone https://github.com/N0thing71/auto-workbench.git
 
-2026.11.08 runhey 账号被 github 禁掉了。不知名原因、没有邮件通知，在申诉成功之前暂时使用当前备份仓库：
+# 2. 运行根目录下的 web.bat 启动服务
+# 3. 浏览器访问
+```
 
-https://github.com/nearaura/OnmyojiAutoScript
+- 完整(原版)控制台:`http://127.0.0.1:22288`
+- 极简工作台:`http://127.0.0.1:22288/lite`
 
-国内镜像仓库，一直都挺稳定的：
+### 游戏连接方式
 
-https://gitcode.com/OnmyojiAutoScript/OnmyojiAutoScript
+- **Windows 桌面端**:在控制台中绑定游戏客户端进程 PID
+- **模拟器**(MuMu / 雷电):分辨率设为 1280×720,控制台填入对应 ADB 端口(如 MuMu12 常用 `127.0.0.1:16384`)
 
-https://gitee.com/runheng/OnmyojiAutoScript
+---
 
-## 功能 Features
+## 极简 Web 工作台(`/lite`)
 
-- **日常任务**: 悬赏封印、小猫咪、小杂签到、金币妖怪、年兽、花合战、地鬼、封魔、御魂整理
-- **每周相关**: 真蛇、秘闻竞速、神秘商店、搜刮商店、斗技、每周小杂事
-- **阴阳寮**: 结界上卡、结界蹭卡、结界突破、寮突破、狩猎战、集体任务、道馆
-- **御魂副本**: 八岐大蛇、业原火、日轮之城、永生之海、六道之门
-- **肝帝专属**: 探索、契灵、御灵、觉醒副本、石距、百鬼夜行
-- **限时活动**: 每期爬塔、超鬼王、对弈竞猜、花车巡游、智力答题
+### 界面布局
 
-### 显著特点 
-- **全部任务**: 你能想到的没有想到的都有，一条龙给你解放双手（该画饼画饼，该挖坑挖坑）
-- **无缝衔接**: 时间管理大师，优异的任务调度系统，无缝寄养，无缝执行任务
-- **装饰可选**: 全部初始皮肤是什么鬼，这里支持你喜欢的庭院、主题等等，[详细说明](https://github.com/runhey/OnmyojiAutoScript/issues/180)
-- **百鬼夜行**: 利用AI来智能撒豆子，模型包含所有式神，[效果展示](https://www.onmyojiautoscript.cn/docs/user-manual/hyakkiyakou)
+```
+┌──────────────────────────────────────────────────────────────┐
+│ 顶栏:运行状态 / 桌面端 PID / 配置账号切换 / 主题              │
+├────────┬────────────────────────────────┬────────────────────┤
+│ 任务   │ 任务路径 + 配置分组(可折叠)   │ 运行监控与实时日志  │
+│ 分类   │ 配置项模糊搜索(中文/拼音)     │ 关键词过滤 / 字号   │
+│ 导航   │ 卡片式一键折叠展开              │ 一键清屏            │
+├────────┴────────────────────────────────┴────────────────────┤
+│ 底栏:启动 / 暂停 / 停止 + 当前队列状态                       │
+└──────────────────────────────────────────────────────────────┘
+```
 
-## 许可证 LICENSE
+### 核心特性
 
-This project is licensed under the GNU General Public License v3.0.
+1. **单一滚动流**:所有配置项归入统一滚动流,卡片式折叠展开,彻底消除原版双层滚动条。
+2. **配置项实时搜索**:支持中文 / 拼音即时过滤,毫秒级高亮定位。
+3. **右侧监控面板可调节**:一键收起 / 展开,鼠标拖拽分割条自定义宽度,日志字号切换、关键词过滤与清屏。
+4. **多账号无缝切换**:顶栏下拉即时热切换配置账号(如 `oas1` / `oas2`),各自独立保存。
+5. **底部全局控制**:启动 / 暂停 / 停止大按钮,队列状态一目了然。
 
-## 声明 Announcement
-本软件开源、免费，仅供学习交流使用。开发者团队拥有本项目的最终解释权。使用本软件产生的所有问题与本项目与开发者团队无关。
-OAS is a free open source software, if you paid for OAS from any channel, please refund.
-OAS 是一款免费开源软件，如果你在任何渠道付费购买了OAS，请退款。
+### 前端文件结构
 
-## 关于 Alas
-OAS 基于碧蓝航线脚本 [AzurLaneAutoScript](https://github.com/LmeSzinc/AzurLaneAutoScript) 开发，考虑到星穹铁道脚本 [StarRailCopilot](https://github.com/LmeSzinc/StarRailCopilot) 中所提及的问题，
-OAS 在其基础上进行了如下优化：
-- **调整设计架构**: 将前后端拆离出来更加灵活，方便后续的维护和扩展；优化代码架构使其减少同游戏耦合，更加通用。
-- **搭建新的GUI**: 原先的方案过于臃肿，选用 [flutter](https://flutter.cn) 搭建一个全平台的界面端，界面更加舒适简洁
-- **新的OCR库**: 跟随 [LmeSzinc](https://github.com/LmeSzinc) 的步伐， [ppocr-onnx](https://github.com/triwinds/ppocr-onnx) 更加简易使用，精度更高速度更快 
-- **新的Assets管理**: 构建了一个新的Assets管理系统，更加方便的管理游戏资源如图片，文字，点击等等
-- **配置文件 [pydantic](https://github.com/pydantic/pydantic) 化**: pydantic 可以更加优雅的管理用户配置
+```
+module/server/web/lite/
+├── index.html                    # 三栏布局骨架
+├── styles.css                    # 暗黑极简响应式样式与拖拽分割条
+├── app.js                        # 应用入口、全局控制总线与生命周期
+└── components/
+    ├── header.js                 # 顶栏:运行状态、多账号热切换与主题
+    ├── sidebar.js                # 任务分类导航(可折叠)
+    ├── task_workspace.js         # 配置分组渲染、自动保存防抖、配置搜索
+    ├── log_panel.js              # WebSocket 日志实时流、关键词过滤与字号
+    ├── bottom_bar.js             # 启动 / 暂停 / 停止与队列状态
+    └── env_views.js              # 环境与部署信息视图
+```
 
-## 相关项目 Relative Repositories
+后端:`module/server/app.py` 与 `module/server/web_server.py` 提供 `/lite` 路由与静态资源托管。
 
-- [Alas](https://github.com/LmeSzinc/AzurLaneAutoScript): 碧蓝航线的自动化脚本
-- [SRC](https://github.com/LmeSzinc/StarRailCopilot): 星铁速溶茶，崩坏：星穹铁道脚本，基于下一代Alas框架。
-- [OASX](https://github.com/runhey/OASX): 同 OAS 对接的全平台 GUI
-- [NikkeAutoScript](https://github.com/megumiss/NIKKEAutoScript): 胜利女神：NIKKE 自动日常脚本
-- [AAS](https://github.com/TheFunny/ArisuAutoSweeper): 蔚蓝档案自动化脚本
-- [MAA](https://github.com/MaaAssistantArknights/MaaAssistantArknights): 明日方舟小助手，全日常一键长草
-- [FGO-py](https://github.com/hgjazhgj/FGO-py): 全自动免配置跨平台开箱即用的Fate/Grand Order助手
-- [OAS-website](https://github.com/runhey/OnmyojiAutoScript-website): OAS 的文档网站，使用 [docusaurus](https://docusaurus.io/) 构建
-- [ppocr-onnx](https://github.com/triwinds/ppocr-onnx): OCR 库，基于 onnxruntime 和 PaddleOCR
-- [gurs](https://github.com/2833844911/gurs): 基于赛贝尔曲线模拟滑动轨迹, 引入其轨迹模拟人手滑动
+---
 
-## 联系/加入我们 Contact/Join Us
+## 跨设备迁移
 
+### 整包迁移(推荐)
 
+1. 目标电脑直接 `git clone` 本仓库(路径不要包含中文或特殊字符);
+2. 打开游戏客户端(桌面端模式绑定 PID)或配置模拟器 ADB 端口;
+3. 运行 `web.bat`,访问 `http://127.0.0.1:22288/lite` 即可,无需任何额外补丁。
 
-相对于其他的游戏，阴阳师玩家总体而言对脚本这类工具具有极高的排斥性。树大招风，无论你是否喜欢 OAS ，我们都希望你不在互联网上进行宣传，这保护 OAS , 也保护开发者们。
+### 在其他 OAS 仓库上单独使用极简工作台
 
-为此保持较高的入群门槛: 
-#### QQ交流群: 1群465946275 2群1076565458
-- 你的QQ等级必须大于32级(🌞🌞)，注册时间超过一年，低等级账号成分复杂，还请见谅。
-- 你必须拥有一个 Github 账户来点一个 **Star** (这并不影响你入群后取消Star)，同样的要求注册时间过半年。
-- 入群验证填入你的 Github `username`(不是`name`)，无需在意问题是什么，由QQ机器人审核(机器永远的对的)。
+将本仓库的 `module/` 文件夹覆盖到目标 OAS 根目录即可(工作台前端与路由均在其中)。
 
-#### QQ开发群: 207613181 (有意开发本项目请加此群, 请不要胡乱加群)
+---
 
-- 开发规划：[#354](https://github.com/runhey/OnmyojiAutoScript/issues/354)
-- OAS 继承了 Alas 的设计思路，极大简便了开发，欢迎提交 PR，挑选你感兴趣的部分进行开发即可。
-- OAS 仍在活跃中， 我们会不定期发布未来的工作在 Issues 上并标记为 `help wanted`，欢迎向 OAS 提交 PR，我们会认真阅读你的每一行代码的。
+## 维护注意
 
-## 安装 Installation 
-
-- [学会提问](https://www.onmyojiautoscript.cn/docs/user-manual/scientific-question): 最基本的要求，**必看必学必会**
-- [用户手册](https://www.onmyojiautoscript.cn/docs/user-manual/getting-started): 在线手册，不定期更新，包含所有使用说明
-- [安装教程](https://www.onmyojiautoscript.cn/docs/user-manual/installation): 保姆式安装手册,多翻翻有惊喜
-- [开发文档](https://www.onmyojiautoscript.cn/docs/development/preamble): 虽然迭代很多、年久失修，但入门开发必读，具体以源码为准
-
-## 鸣谢 Acknowledgements
-
-感谢所有参与到开发/测试中的朋友们
-
-[![Contributors](https://contributors-img.web.app/image?repo=runhey/OnmyojiAutoScript)](https://github.com/runhey/OnmyojiAutoScript/graphs/contributors)
-
-感谢所有完善文档的朋友们
-
-[![Contributors](https://contributors-img.web.app/image?repo=runhey/OnmyojiAutoScript-website)](https://github.com/runhey/OnmyojiAutoScript-website/graphs/contributors)
-
-<div align="center">
-
-## Star History
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=runhey/OnmyojiAutoScript&type=Date)](https://star-history.dera.page/#runhey/OnmyojiAutoScript&Date)
-
-
-## ⚡ Visitor count
-
-![](https://profile-counter.glitch.me/runhey-OnmyojiAutoScript/count.svg)
-
-</div>
+- 所有本地修改均已通过 Git 提交;如需拉取上游更新,请新建分支合并,切勿 `git reset --hard`;
+- `config/*.yaml`、`log/` 均在 `.gitignore` 中,不会被推送到远程;
+- 新增等待逻辑时,`ui_click` 凡是"可能等不到 stop"的场景务必传 `timeout`,否则 60 秒后触发卡死检测。
